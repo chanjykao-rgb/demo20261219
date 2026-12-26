@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -50,7 +51,7 @@
       font-size: 0.95rem;
       font-family: inherit;
     }
-    textarea { min-height: 110px; resize: vertical; }
+    textarea { min-height: 130px; resize: vertical; }
     .row {
       display: flex;
       gap: 8px;
@@ -124,12 +125,14 @@
       <label for="questionInput">查詢問題</label>
       <input id="questionInput" type="text" placeholder="例如：婚假有幾天？需要附什麼證明？" />
 
-      <label for="policyText">補充請假條例／參考資料（選填）</label>
-      <textarea id="policyText" placeholder="可貼上公司請假辦法或法規重點；留空則依一般常識回答。"></textarea>
+      <label for="policyText">補充請假條例／參考資料（自動載入同目錄 faq.txt，也可手動修改）</label>
+      <textarea id="policyText" placeholder="正在嘗試讀取同目錄的 faq.txt..."></textarea>
 
       <div class="row">
+        <button id="reloadFaqBtn" type="button" class="secondary">重新載入 faq.txt</button>
         <button id="askBtn" type="button">送出查詢</button>
       </div>
+      <div id="faqStatus" class="status">尚未載入 faq.txt</div>
 
       <div id="resultArea"></div>
     </div>
@@ -138,12 +141,16 @@
   <script>
     const STORAGE_KEY = "demo20261219_gemini_api_key";
     const CUSTOM_MODEL_KEY = "demo20261219_gemini_custom_model";
+    const FAQ_URL = "./faq.txt";
+
     const apiKeyInput = document.getElementById("apiKey");
     const keyStatus = document.getElementById("keyStatus");
     const modelSelect = document.getElementById("modelSelect");
     const customModelInput = document.getElementById("customModelInput");
     const questionInput = document.getElementById("questionInput");
     const policyText = document.getElementById("policyText");
+    const reloadFaqBtn = document.getElementById("reloadFaqBtn");
+    const faqStatus = document.getElementById("faqStatus");
     const askBtn = document.getElementById("askBtn");
     const resultArea = document.getElementById("resultArea");
 
@@ -164,6 +171,27 @@
       customModelInput.value = savedModel;
     }
 
+    async function loadFaqFile(forceOverwrite = false) {
+      faqStatus.textContent = "正在載入 faq.txt...";
+      try {
+        const res = await fetch(FAQ_URL, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const text = (await res.text()).replace(/^\uFEFF/, "");
+        if (!text.trim()) {
+          faqStatus.textContent = "已找到 faq.txt，但內容為空白。";
+          return;
+        }
+        if (forceOverwrite || !policyText.value.trim()) {
+          policyText.value = text;
+        }
+        faqStatus.textContent = `已自動載入 faq.txt（${text.length} 字元）`;
+      } catch (err) {
+        faqStatus.textContent = `未能自動載入 faq.txt（${err.message}），可手動貼上條例內容。`;
+      }
+    }
+
     document.getElementById("saveKeyBtn").addEventListener("click", () => {
       const val = apiKeyInput.value.trim();
       if (!val) {
@@ -177,6 +205,10 @@
     document.getElementById("clearKeyBtn").addEventListener("click", () => {
       localStorage.removeItem(STORAGE_KEY);
       refreshKeyStatus();
+    });
+
+    reloadFaqBtn.addEventListener("click", () => {
+      loadFaqFile(true);
     });
 
     customModelInput.addEventListener("change", () => {
@@ -259,6 +291,7 @@
 
     refreshKeyStatus();
     restoreCustomModel();
+    loadFaqFile(false);
   </script>
 </body>
 </html>
