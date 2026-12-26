@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -74,7 +73,7 @@
       color: #111827;
     }
     button.secondary:hover { background: #d1d5db; }
-    .status { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
+    .status { font-size: 0.88rem; color: var(--muted); margin-top: 8px; word-break: break-all; }
     .error {
       background: var(--danger-bg);
       color: var(--danger-text);
@@ -92,6 +91,7 @@
       white-space: pre-wrap;
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
   <div class="wrap">
@@ -125,14 +125,14 @@
       <label for="questionInput">查詢問題</label>
       <input id="questionInput" type="text" placeholder="例如：婚假有幾天？需要附什麼證明？" />
 
-      <label for="policyText">補充請假條例／參考資料（自動載入同目錄 faq.txt，也可手動修改）</label>
-      <textarea id="policyText" placeholder="正在嘗試讀取同目錄的 faq.txt..."></textarea>
+      <label for="policyText">補充請假條例／參考資料（自動載入指定檔案，也可手動修改）</label>
+      <textarea id="policyText" placeholder="正在嘗試讀取同目錄的條例檔案..."></textarea>
 
       <div class="row">
-        <button id="reloadFaqBtn" type="button" class="secondary">重新載入 faq.txt</button>
+        <button id="reloadFaqBtn" type="button" class="secondary">重新載入檔案</button>
         <button id="askBtn" type="button">送出查詢</button>
       </div>
-      <div id="faqStatus" class="status">尚未載入 faq.txt</div>
+      <div id="faqStatus" class="status">尚未載入檔案</div>
 
       <div id="resultArea"></div>
     </div>
@@ -141,7 +141,10 @@
   <script>
     const STORAGE_KEY = "demo20261219_gemini_api_key";
     const CUSTOM_MODEL_KEY = "demo20261219_gemini_custom_model";
-    const FAQ_URL = "./faq.txt";
+
+    // 若 repo 裡是其他檔名（例如 ./晴光科技_請假辦法.txt 或 ./docs/faq.pdf），改這一行即可
+    const FAQ_RAW_PATH = "./晴川科技_請假與加班常見問答FAQ_2025年版.pdf";
+    const FAQ_URL = encodeURI(FAQ_RAW_PATH);
 
     const apiKeyInput = document.getElementById("apiKey");
     const keyStatus = document.getElementById("keyStatus");
@@ -153,6 +156,11 @@
     const faqStatus = document.getElementById("faqStatus");
     const askBtn = document.getElementById("askBtn");
     const resultArea = document.getElementById("resultArea");
+
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
 
     function normalizeModelName(raw) {
       return (raw || "").trim().replace(/^models\//i, "");
@@ -171,24 +179,58 @@
       customModelInput.value = savedModel;
     }
 
+    async function extractPdfText(url) {
+      if (!window.pdfjsLib) {
+        throw new Error("pdf.js 未載入");
+      }
+      const loadingTask = window.pdfjsLib.getDocument({ url, withCredentials: false });
+      const pdf = await loadingTask.promise;
+      const pages = [];
+
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const pageText = content.items.map((item) => item.str || "").join(" ").replace(/\s+/g, " ").trim();
+        if (pageText) {
+          pages.push(`[第 ${i} 頁]\n${pageText}`);
+        }
+      }
+      return { text: pages.join("\n\n"), numPages: pdf.numPages };
+    }
+
     async function loadFaqFile(forceOverwrite = false) {
-      faqStatus.textContent = "正在載入 faq.txt...";
+      faqStatus.textContent = `正在載入 ${FAQ_URL} ...`;
+      const isPdf = /\.pdf(\?|#|$)/i.test(FAQ_RAW_PATH);
+
       try {
+        if (isPdf) {
+          const { text, numPages } = await extractPdfText(FAQ_URL);
+          if (!text.trim()) {
+            faqStatus.textContent = `已讀取 PDF（共 ${numPages} 頁），但未抽到文字（可能是掃描圖檔），請改用 .txt 或手動貼上。`;
+            return;
+          }
+          if (forceOverwrite || !policyText.value.trim()) {
+            policyText.value = text;
+          }
+          faqStatus.textContent = `已自動載入 PDF（${numPages} 頁、${text.length} 字元）：${FAQ_RAW_PATH}`;
+          return;
+        }
+
         const res = await fetch(FAQ_URL, { cache: "no-store" });
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
         const text = (await res.text()).replace(/^\uFEFF/, "");
         if (!text.trim()) {
-          faqStatus.textContent = "已找到 faq.txt，但內容為空白。";
+          faqStatus.textContent = `已找到檔案但內容為空白：${FAQ_RAW_PATH}`;
           return;
         }
         if (forceOverwrite || !policyText.value.trim()) {
           policyText.value = text;
         }
-        faqStatus.textContent = `已自動載入 faq.txt（${text.length} 字元）`;
+        faqStatus.textContent = `已自動載入文字檔（${text.length} 字元）：${FAQ_RAW_PATH}`;
       } catch (err) {
-        faqStatus.textContent = `未能自動載入 faq.txt（${err.message}），可手動貼上條例內容。`;
+        faqStatus.textContent = `未能自動載入 ${FAQ_RAW_PATH}（${err.message}），請確認檔名或手動貼上條例。`;
       }
     }
 
