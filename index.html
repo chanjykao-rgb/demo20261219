@@ -113,9 +113,13 @@
     <div class="card">
       <label for="modelSelect">模型</label>
       <select id="modelSelect">
-        <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+        <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash（舊版相容）</option>
         <option value="gemini-2.5-pro">gemini-2.5-pro</option>
       </select>
+
+      <label for="customModelInput">自訂模型名稱（選填，有填會優先使用）</label>
+      <input id="customModelInput" type="text" placeholder="例如：gemini-3.5-flash-lite 或 models/gemini-..." />
 
       <label for="questionInput">查詢問題</label>
       <input id="questionInput" type="text" placeholder="例如：婚假有幾天？需要附什麼證明？" />
@@ -133,13 +137,19 @@
 
   <script>
     const STORAGE_KEY = "demo20261219_gemini_api_key";
+    const CUSTOM_MODEL_KEY = "demo20261219_gemini_custom_model";
     const apiKeyInput = document.getElementById("apiKey");
     const keyStatus = document.getElementById("keyStatus");
     const modelSelect = document.getElementById("modelSelect");
+    const customModelInput = document.getElementById("customModelInput");
     const questionInput = document.getElementById("questionInput");
     const policyText = document.getElementById("policyText");
     const askBtn = document.getElementById("askBtn");
     const resultArea = document.getElementById("resultArea");
+
+    function normalizeModelName(raw) {
+      return (raw || "").trim().replace(/^models\//i, "");
+    }
 
     function refreshKeyStatus() {
       const saved = localStorage.getItem(STORAGE_KEY) || "";
@@ -147,6 +157,11 @@
       keyStatus.textContent = saved
         ? `已在本機儲存 API Key（長度 ${saved.length} 字元）`
         : "尚未儲存 API Key";
+    }
+
+    function restoreCustomModel() {
+      const savedModel = localStorage.getItem(CUSTOM_MODEL_KEY) || "";
+      customModelInput.value = savedModel;
     }
 
     document.getElementById("saveKeyBtn").addEventListener("click", () => {
@@ -164,11 +179,25 @@
       refreshKeyStatus();
     });
 
+    customModelInput.addEventListener("change", () => {
+      const val = customModelInput.value.trim();
+      if (val) {
+        localStorage.setItem(CUSTOM_MODEL_KEY, val);
+      } else {
+        localStorage.removeItem(CUSTOM_MODEL_KEY);
+      }
+    });
+
     askBtn.addEventListener("click", async () => {
       const apiKey = (apiKeyInput.value || localStorage.getItem(STORAGE_KEY) || "").trim();
       const question = questionInput.value.trim();
       const policy = policyText.value.trim();
-      const model = modelSelect.value;
+      const customModel = normalizeModelName(customModelInput.value);
+      const model = customModel || normalizeModelName(modelSelect.value);
+
+      if (customModelInput.value.trim()) {
+        localStorage.setItem(CUSTOM_MODEL_KEY, customModelInput.value.trim());
+      }
 
       resultArea.innerHTML = "";
 
@@ -178,6 +207,10 @@
       }
       if (!question) {
         resultArea.innerHTML = '<div class="error">請輸入要查詢的問題。</div>';
+        return;
+      }
+      if (!model) {
+        resultArea.innerHTML = '<div class="error">請選擇或輸入有效的模型名稱。</div>';
         return;
       }
 
@@ -211,12 +244,12 @@
 
         const div = document.createElement("div");
         div.className = "answer";
-        div.textContent = text;
+        div.textContent = `[模型：${model}]\n\n${text}`;
         resultArea.appendChild(div);
       } catch (err) {
         const div = document.createElement("div");
         div.className = "error";
-        div.textContent = `查詢失敗：${err.message}`;
+        div.textContent = `查詢失敗（模型：${model}）：${err.message}`;
         resultArea.appendChild(div);
       } finally {
         askBtn.disabled = false;
@@ -225,6 +258,7 @@
     });
 
     refreshKeyStatus();
+    restoreCustomModel();
   </script>
 </body>
 </html>
