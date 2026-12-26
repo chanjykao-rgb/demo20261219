@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>請假條例查詢（GitHub Pages 單檔版）</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --danger-bg: #fef2f2;
+      --danger-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 32px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .hint { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 0.95rem; }
+    input[type="password"],
+    input[type="text"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary {
+      background: #e5e7eb;
+      color: #111827;
+    }
+    button.secondary:hover { background: #d1d5db; }
+    .status { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
+    .error {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      padding: 12px;
+      border-radius: 8px;
+      margin-top: 12px;
+      white-space: pre-wrap;
+    }
+    .answer {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 14px;
+      margin-top: 12px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>請假條例查詢（純前端版）</h1>
+      <p class="hint">
+        API Key 只會存在你的瀏覽器 <code>localStorage</code>，不會上傳到 GitHub。公開使用時建議設定 Key 的網域限制。
+      </p>
+
+      <label for="apiKey">Gemini API Key</label>
+      <input id="apiKey" type="password" placeholder="貼上 AIza... 開頭的 API Key" autocomplete="off" />
+
+      <div class="row">
+        <button id="saveKeyBtn" type="button">儲存 Key</button>
+        <button id="clearKeyBtn" type="button" class="secondary">清除 Key</button>
+      </div>
+      <div id="keyStatus" class="status">尚未儲存 API Key</div>
+    </div>
+
+    <div class="card">
+      <label for="modelSelect">模型</label>
+      <select id="modelSelect">
+        <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+        <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+      </select>
+
+      <label for="questionInput">查詢問題</label>
+      <input id="questionInput" type="text" placeholder="例如：婚假有幾天？需要附什麼證明？" />
+
+      <label for="policyText">補充請假條例／參考資料（選填）</label>
+      <textarea id="policyText" placeholder="可貼上公司請假辦法或法規重點；留空則依一般常識回答。"></textarea>
+
+      <div class="row">
+        <button id="askBtn" type="button">送出查詢</button>
+      </div>
+
+      <div id="resultArea"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "demo20261219_gemini_api_key";
+    const apiKeyInput = document.getElementById("apiKey");
+    const keyStatus = document.getElementById("keyStatus");
+    const modelSelect = document.getElementById("modelSelect");
+    const questionInput = document.getElementById("questionInput");
+    const policyText = document.getElementById("policyText");
+    const askBtn = document.getElementById("askBtn");
+    const resultArea = document.getElementById("resultArea");
+
+    function refreshKeyStatus() {
+      const saved = localStorage.getItem(STORAGE_KEY) || "";
+      apiKeyInput.value = saved;
+      keyStatus.textContent = saved
+        ? `已在本機儲存 API Key（長度 ${saved.length} 字元）`
+        : "尚未儲存 API Key";
+    }
+
+    document.getElementById("saveKeyBtn").addEventListener("click", () => {
+      const val = apiKeyInput.value.trim();
+      if (!val) {
+        keyStatus.textContent = "請先輸入 API Key 再儲存。";
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY, val);
+      refreshKeyStatus();
+    });
+
+    document.getElementById("clearKeyBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      refreshKeyStatus();
+    });
+
+    askBtn.addEventListener("click", async () => {
+      const apiKey = (apiKeyInput.value || localStorage.getItem(STORAGE_KEY) || "").trim();
+      const question = questionInput.value.trim();
+      const policy = policyText.value.trim();
+      const model = modelSelect.value;
+
+      resultArea.innerHTML = "";
+
+      if (!apiKey) {
+        resultArea.innerHTML = '<div class="error">請先輸入並儲存 Gemini API Key。</div>';
+        return;
+      }
+      if (!question) {
+        resultArea.innerHTML = '<div class="error">請輸入要查詢的問題。</div>';
+        return;
+      }
+
+      askBtn.disabled = true;
+      askBtn.textContent = "查詢中...";
+
+      const prompt = policy
+        ? `請依據以下請假條例回答問題；若條例未提及，請明確說明。\n\n【請假條例】\n${policy}\n\n【問題】\n${question}`
+        : `請以繁體中文回答以下請假條例相關問題，並註明需以公司最新規定為準：\n${question}`;
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        }
+
+        const text =
+          data?.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text || "")
+            .join("")
+            .trim() || "未收到回覆內容。";
+
+        const div = document.createElement("div");
+        div.className = "answer";
+        div.textContent = text;
+        resultArea.appendChild(div);
+      } catch (err) {
+        const div = document.createElement("div");
+        div.className = "error";
+        div.textContent = `查詢失敗：${err.message}`;
+        resultArea.appendChild(div);
+      } finally {
+        askBtn.disabled = false;
+        askBtn.textContent = "送出查詢";
+      }
+    });
+
+    refreshKeyStatus();
+  </script>
+</body>
+</html>
